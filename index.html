@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Red Blue Grid</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <main class="stage">
+    <header class="toolbar">
+      <div class="controls">
+        <button id="resetBtn" type="button">Reset</button>
+        <button id="regenBtn" type="button">New Layout</button>
+        <button id="animateBtn" type="button">Animate</button>
+        <button id="downloadBtn" type="button">Download</button>
+        <button id="cellColorBtn" type="button">Cell Color</button>
+        <button id="bgColorBtn" type="button">Background Color</button>
+      </div>
+    </header>
+
+    <section class="flag-shell">
+      <div id="grid" class="grid" aria-label="Interactive pattern grid"></div>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
