@@ -104,8 +104,8 @@ function applyPaletteColors() {
     .getPropertyValue(`--${palette[bgColorIndex]}`)
     .trim();
 
-  document.documentElement.style.setProperty("--blue", cellColor);
-  document.documentElement.style.setProperty("--red", backgroundColor);
+  document.documentElement.style.setProperty("--selected2", cellColor);
+  document.documentElement.style.setProperty("--selected1", backgroundColor);
 
   cellColorBtn.textContent = `Cell: ${palette[cellColorIndex]}`;
   bgColorBtn.textContent = `Background: ${palette[bgColorIndex]}`;

@@ -1,4 +1,6 @@
 :root {
+  --selected1: #ff0022;
+  --selected2: #6FCEFF;
   --red: #ff0022;
   --blue: #6FCEFF;
   --brown: #6C0101;
@@ -66,7 +68,7 @@ button:hover {
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   grid-auto-rows: 1fr;
   gap: 0;
-  background: var(--red);
+  background: var(--selected1);
   /* padding: 4px; */
   border-radius: 0;
   transition: background-color 360ms ease;
@@ -80,7 +82,7 @@ button:hover {
 }
 
 .cell.blue {
-  background: var(--blue);
+  background: var(--selected2);
 }
 
 .cell.blue:hover {
