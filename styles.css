@@ -69,13 +69,14 @@ button:hover {
   background: var(--red);
   /* padding: 4px; */
   border-radius: 0;
+  transition: background-color 360ms ease;
 }
 
 .cell {
   height: 100%;
   border-radius: 0;
   background: transparent;
-  transition: background-color 120ms ease;
+  transition: background-color 180ms ease;
 }
 
 .cell.blue {

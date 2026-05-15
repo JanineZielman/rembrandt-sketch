@@ -2,6 +2,7 @@ const grid = document.getElementById("grid");
 const resetBtn = document.getElementById("resetBtn");
 const regenBtn = document.getElementById("regenBtn");
 const animateBtn = document.getElementById("animateBtn");
+const rowSweepBtn = document.getElementById("rowSweepBtn");
 const downloadBtn = document.getElementById("downloadBtn");
 const cellColorBtn = document.getElementById("cellColorBtn");
 const bgColorBtn = document.getElementById("bgColorBtn");
@@ -10,48 +11,80 @@ const cols = 40;
 const minSpan = 1;
 const maxSpan = 3;
 const palette = ["blue", "brown", "pink", "yellow", "green", "red"];
-const animationDelayMs = 200;
+const animationCycleMs = 460;
+const morphDurationMs = 420;
+const morphEase = "cubic-bezier(0.22, 0.61, 0.36, 1)";
+const postAnimationGapMs = 120;
+const rowSweepDelayMs = 58;
+const colSweepDelayMs = 14;
 let cellColorIndex = 0;
 let bgColorIndex = palette.indexOf("red");
 let isErasing = false;
-let animationIntervalId = null;
+let animationCycleTimeoutId = null;
+let animationMode = "none";
 let isPrinting = false;
+let rowCells = new Map();
 
 function updateScreenRatio() {
   const ratio = window.innerWidth / Math.max(1, window.innerHeight);
   document.documentElement.style.setProperty("--screen-ratio", String(ratio));
 }
 
-function updateAnimateButtonLabel() {
-  animateBtn.textContent = animationIntervalId ? "Stop" : "Animate";
+function updateAnimationButtonLabels() {
+  animateBtn.textContent = animationMode === "morph" ? "Stop" : "Animate";
+  rowSweepBtn.textContent =
+    animationMode === "sweep" ? "Stop Sweep" : "Row Sweep";
 }
 
 function stopAnimation() {
-  if (!animationIntervalId) {
-    return;
-  }
-
-  window.clearInterval(animationIntervalId);
-  animationIntervalId = null;
-  updateAnimateButtonLabel();
+  window.clearTimeout(animationCycleTimeoutId);
+  animationCycleTimeoutId = null;
+  animationMode = "none";
+  updateAnimationButtonLabels();
 }
 
-function startAnimation() {
-  if (animationIntervalId) {
+function runAnimationFrame() {
+  if (!animationCycleTimeoutId || animationMode === "none") {
     return;
   }
 
-  animationIntervalId = window.setInterval(generatePattern, animationDelayMs);
-  updateAnimateButtonLabel();
+  const animationRuntimeMs = morphWidthsOnly(animationMode);
+  const nextDelayMs = Math.max(
+    animationCycleMs,
+    animationRuntimeMs + postAnimationGapMs
+  );
+
+  animationCycleTimeoutId = window.setTimeout(runAnimationFrame, nextDelayMs);
+}
+
+function startAnimation(mode) {
+  if (animationCycleTimeoutId && animationMode === mode) {
+    return;
+  }
+
+  stopAnimation();
+  animationMode = mode;
+
+  animationCycleTimeoutId = window.setTimeout(runAnimationFrame, animationCycleMs);
+  updateAnimationButtonLabels();
 }
 
 function toggleAnimation() {
-  if (animationIntervalId) {
+  if (animationMode === "morph") {
     stopAnimation();
     return;
   }
 
-  startAnimation();
+  startAnimation("morph");
+}
+
+function toggleRowSweepAnimation() {
+  if (animationMode === "sweep") {
+    stopAnimation();
+    return;
+  }
+
+  startAnimation("sweep");
 }
 
 function printPattern() {
@@ -128,11 +161,67 @@ function createRowSpans(totalCols) {
   return spans;
 }
 
-function addCell(row, colStart, span, blue = true) {
+function createPattern(rows) {
+  const blocks = [];
+
+  for (let row = 1; row <= rows; row += 1) {
+    const spans = createRowSpans(cols);
+    let colStart = 1;
+
+    spans.forEach((span, index) => {
+      const blue = (index + row) % 2 === 0 || span <= 2;
+      blocks.push({ row, colStart, span, blue });
+      colStart += span;
+    });
+  }
+
+  return blocks;
+}
+
+function createRowSpansWithCount(totalCols, count) {
+  const spans = new Array(count).fill(minSpan);
+  let remaining = totalCols - count * minSpan;
+  const maxExtraPerBlock = maxSpan - minSpan;
+
+  while (remaining > 0) {
+    const candidates = [];
+
+    for (let i = 0; i < spans.length; i += 1) {
+      if (spans[i] - minSpan < maxExtraPerBlock) {
+        candidates.push(i);
+      }
+    }
+
+    if (candidates.length === 0) {
+      break;
+    }
+
+    const pickIndex = candidates[randomInt(0, candidates.length - 1)];
+    spans[pickIndex] += 1;
+    remaining -= 1;
+  }
+
+  return spans;
+}
+
+function addCell(
+  row,
+  colStart,
+  span,
+  blue = true
+) {
   const cell = document.createElement("div");
-  cell.className = blue ? "cell blue" : "cell";
+
+  cell.className = "cell";
   cell.style.gridRow = String(row);
   cell.style.gridColumn = `${colStart} / span ${span}`;
+  cell.dataset.row = String(row);
+  cell.dataset.span = String(span);
+  cell.dataset.colStart = String(colStart);
+
+  if (blue) {
+    cell.classList.add("blue");
+  }
 
   cell.addEventListener("pointerenter", () => {
     if (isErasing && cell.classList.contains("blue")) {
@@ -153,6 +242,7 @@ function addCell(row, colStart, span, blue = true) {
   });
 
   grid.appendChild(cell);
+  return cell;
 }
 
 function generatePattern() {
@@ -160,23 +250,110 @@ function generatePattern() {
   const { cellSize, rows } = getGridMetrics();
   grid.style.gridAutoRows = `${cellSize}px`;
   document.documentElement.style.setProperty("--rows", String(rows));
+  const blocks = createPattern(rows);
+  rowCells = new Map();
 
-  for (let row = 1; row <= rows; row += 1) {
-    const spans = createRowSpans(cols);
-    let colStart = 1;
-
-    spans.forEach((span, index) => {
-      const blue = (index + row) % 2 === 0 || span <= 2;
-      addCell(row, colStart, span, blue);
-      colStart += span;
-    });
-  }
+  blocks.forEach(({ row, colStart, span, blue }) => {
+    const cell = addCell(row, colStart, span, blue);
+    const list = rowCells.get(row) || [];
+    list.push(cell);
+    rowCells.set(row, list);
+  });
 }
 
 function resetBlueCells() {
   grid.querySelectorAll(".cell").forEach((cell) => {
     cell.classList.add("blue");
   });
+}
+
+function morphWidthsOnly(mode = "morph") {
+  if (!rowCells.size) {
+    return morphDurationMs;
+  }
+
+  const firstRects = new Map();
+  let maxDelayMs = 0;
+
+  grid.querySelectorAll(".cell").forEach((cell) => {
+    firstRects.set(cell, cell.getBoundingClientRect());
+  });
+
+  rowCells.forEach((cells, row) => {
+    if (!cells.length) {
+      return;
+    }
+
+    const spans = createRowSpansWithCount(cols, cells.length);
+    let colStart = 1;
+
+    cells.forEach((cell, index) => {
+      const span = spans[index];
+      cell.style.gridRow = String(row);
+      cell.style.gridColumn = `${colStart} / span ${span}`;
+      cell.dataset.colStart = String(colStart);
+      cell.dataset.span = String(span);
+      colStart += span;
+    });
+  });
+
+  // Force layout so we can capture target positions for FLIP animation.
+  // eslint-disable-next-line no-unused-expressions
+  grid.offsetHeight;
+
+  grid.querySelectorAll(".cell").forEach((cell) => {
+    const first = firstRects.get(cell);
+    const last = cell.getBoundingClientRect();
+
+    if (!first || !last) {
+      return;
+    }
+
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const sx = last.width > 0 ? first.width / last.width : 1;
+    const sy = last.height > 0 ? first.height / last.height : 1;
+    const changed =
+      Math.abs(dx) > 0.2 ||
+      Math.abs(dy) > 0.2 ||
+      Math.abs(sx - 1) > 0.005 ||
+      Math.abs(sy - 1) > 0.005;
+
+    if (!changed) {
+      return;
+    }
+
+    cell.getAnimations().forEach((animation) => animation.cancel());
+    const row = Number.parseInt(cell.dataset.row || "1", 10);
+    const colStart = Number.parseInt(cell.dataset.colStart || "1", 10);
+    const delayMs =
+      mode === "sweep"
+        ? (row - 1) * rowSweepDelayMs + (colStart - 1) * colSweepDelayMs
+        : 0;
+
+    maxDelayMs = Math.max(maxDelayMs, delayMs);
+
+    cell.animate(
+      [
+        {
+          transformOrigin: "top left",
+          transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+        },
+        {
+          transformOrigin: "top left",
+          transform: "translate(0px, 0px) scale(1, 1)",
+        },
+      ],
+      {
+        delay: delayMs,
+        duration: morphDurationMs,
+        easing: morphEase,
+        fill: "both",
+      }
+    );
+  });
+
+  return maxDelayMs + morphDurationMs;
 }
 
 document.addEventListener("pointerup", () => {
@@ -190,6 +367,7 @@ document.addEventListener("pointercancel", () => {
 resetBtn.addEventListener("click", resetBlueCells);
 regenBtn.addEventListener("click", generatePattern);
 animateBtn.addEventListener("click", toggleAnimation);
+rowSweepBtn.addEventListener("click", toggleRowSweepAnimation);
 downloadBtn.addEventListener("click", printPattern);
 cellColorBtn.addEventListener("click", cycleCellColor);
 bgColorBtn.addEventListener("click", cycleBackgroundColor);
@@ -213,5 +391,5 @@ window.addEventListener("afterprint", () => {
 
 updateScreenRatio();
 applyPaletteColors();
-updateAnimateButtonLabel();
+updateAnimationButtonLabels();
 generatePattern();
